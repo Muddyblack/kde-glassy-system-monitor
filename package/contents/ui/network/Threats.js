@@ -26,9 +26,9 @@ var LISTS = [
     { id: "ipsum", name: "IPsum (level 3)", by: "stamparm", kind: "ip", level: "medium", on: true,
       what: "On 3 or more blocklists", urls: ["https://raw.githubusercontent.com/stamparm/ipsum/master/levels/3.txt"] },
     { id: "netapiip", name: "Compromised IPs", by: "NetAPI", kind: "ip", level: "medium", on: true,
-      what: "Honeypot scanner (48h; may include shared cloud IPs)", urls: ["https://netapi.com/api2/netapi-compromised-ips.txt"] },
-    { id: "netapidomains", name: "Compromised domains", by: "NetAPI", kind: "domain", level: "high", on: false,
-      what: "Malware & phishing site (~8 MB download)", urls: ["https://netapi.com/api2/netapi-compromised-domains-hosts.txt"] },
+      what: "Attacked honeypots in the last 48h (may include shared cloud IPs)", urls: ["https://netapi.com/api2/netapi-compromised-ips.txt"] },
+    { id: "netapidomains", name: "Compromised domains", by: "NetAPI", kind: "domain", level: "high", on: true,
+      what: "Malware & phishing site", urls: ["https://netapi.com/api2/netapi-compromised-domains-hosts.txt"] },
     { id: "tor", name: "Tor exit nodes", by: "Tor Project", kind: "ip", level: "info", on: false,
       what: "Tor exit node", urls: ["https://check.torproject.org/torbulkexitlist"] }
 ];
@@ -59,7 +59,7 @@ function downloadCmd(storeDir, ids) {
     var ip4 = "([0-9]{1,3}\\.){3}[0-9]{1,3}(/[0-9]{1,2})?";
     var ip6 = "[0-9a-fA-F]{0,4}(:[0-9a-fA-F]{0,4}){2,7}(/[0-9]{1,3})?";
     var sh = "umask 077; D=\"" + dirOf(storeDir) + "\"; mkdir -p \"$D\" || exit 1; "
-        + "get() { if command -v curl >/dev/null 2>&1; then curl -fsSL --max-time 60 -A glassy-system-monitor -o \"$2\" \"$1\"; "
+        + "get() { if command -v curl >/dev/null 2>&1; then curl -fsSL --compressed --max-time 60 -A glassy-system-monitor -o \"$2\" \"$1\"; "
         + "elif command -v wget >/dev/null 2>&1; then wget -q -T 60 -O \"$2\" \"$1\"; else return 9; fi; }; ";
     (ids || []).forEach(function (id) {
         var l = list(id);

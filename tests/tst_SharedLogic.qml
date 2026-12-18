@@ -1718,13 +1718,14 @@ TestCase {
     }
     function test_threatShell() {
         compare(Threats.enabledIds({}).indexOf("tor"), -1, "Tor exits are not in the default set");
-        compare(Threats.enabledIds({}).indexOf("netapidomains"), -1, "8 MB NetAPI domains list is opt-in");
+        verify(Threats.enabledIds({}).indexOf("netapidomains") !== -1, "NetAPI domains list is in the default set");
         verify(Threats.enabledIds({}).indexOf("netapiip") !== -1, "NetAPI IPs are in the default set");
         verify(Threats.enabledIds({
             tor: true,
             spamhaus: false
         }).indexOf("tor") !== -1);
         verify(Threats.downloadCmd("$HOME/x", ["spamhaus", "nope"]).indexOf("nope") === -1);
+        verify(Threats.downloadCmd("$HOME/x", ["spamhaus"]).indexOf("curl -fsSL --compressed ") !== -1);
         verify(Threats.checkCmd(["spamhaus", "nope"]).indexOf("nope") === -1);
         verify(Threats.checkCmd(["spamhaus"]).indexOf("spamhaus ok") !== -1);
         verify(Threats.loadCmd("$HOME/x", ["spamhaus", "a;rm"]).indexOf("rm") === -1, "only plain ids reach the shell");

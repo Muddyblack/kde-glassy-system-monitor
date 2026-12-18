@@ -185,7 +185,7 @@ Flickable {
                     Text {
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
-                        text: view.watch.listsOn ? "Addresses and sites are checked against these lists on this machine. They are downloaded once a day while this is on; nothing about your connections is sent anywhere." : "Off: only the checks on this machine run, and Glassy downloads nothing. On, it fetches public lists of malware sites, hijacked networks and honeypot scanners (under 1 MB for the default set, once a day) from URLhaus (malware-filter), Spamhaus, Emerging Threats, IPsum and NetAPI, and checks against them locally. Turning it off deletes them."
+                        text: view.watch.listsOn ? "Addresses and sites are checked against these lists on this machine. They are downloaded once a day while this is on; nothing about your connections is sent anywhere." : "Off: only the checks on this machine run, and Glassy downloads nothing. On, it fetches public lists of malware & phishing sites, hijacked networks and honeypot attackers (~3 MB, once a day) from URLhaus, Spamhaus, Emerging Threats, IPsum and NetAPI, and checks against them locally. Turning it off deletes them."
                         color: view.theme.muted
                         font.family: view.theme.fontFamily
                         font.pixelSize: 11
