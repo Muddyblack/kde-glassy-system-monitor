@@ -21,7 +21,9 @@ Item {
 
     // Built from the downloaded lists: see Threats.buildIndex().
     property var index: ({})
+    property var status: ({})
     property bool downloading: false
+    property bool checking: false
     property string error: ""
     // The oldest list in use, 0 when none is there.
     readonly property real listsTime: {
@@ -118,6 +120,21 @@ Item {
         error = "";
         fetcher.connectSource(OsFetch.shellCmd(Threats.downloadCmd(service.store.dirExpr, which || ids)));
     }
+    function check() {
+        if (service.demo || !listsOn || checking || downloading)
+            return;
+        checking = true;
+        error = "";
+        checker.connectSource(OsFetch.shellCmd(Threats.checkCmd(Threats.LISTS.map(l => l.id))));
+    }
+    function _recordStatus(r) {
+        const next = Object.assign({}, status);
+        for (const id of r.ok)
+            next[id] = "ok";
+        for (const id of r.failed)
+            next[id] = "failed";
+        status = next;
+    }
     // Once a day while the lists are on and something watches; after a
     // failed try, not again within the hour.
     property real _triedAt: 0
@@ -198,12 +215,24 @@ Item {
             fetcher.disconnectSource(sourceName);
             watch.downloading = false;
             const r = Threats.parseDownload(data["stdout"] || "");
+            watch._recordStatus(r);
             watch.error = r.failed.length ? "Could not download " + r.failed.map(id => Threats.list(id).name).join(", ") + (r.ok.length ? "" : " (offline, or curl / wget missing?)") : "";
             // Switched off while it ran: what came down goes again.
             if (!watch.listsOn)
                 remover.connectSource(OsFetch.shellCmd(Threats.removeCmd(watch.service.store.dirExpr)));
             else
                 watch.load();
+        }
+    }
+    Ui.CommandSource {
+        id: checker
+        sourceComponent: watch.service.commandSourceComponent
+        onNewData: function (sourceName, data) {
+            checker.disconnectSource(sourceName);
+            watch.checking = false;
+            const r = Threats.parseDownload(data["stdout"] || "");
+            watch._recordStatus(r);
+            watch.error = r.failed.length ? "Unreachable: " + r.failed.map(id => Threats.list(id).name).join(", ") + (r.ok.length ? "" : " (offline, or curl / wget missing?)") : "";
         }
     }
     Ui.CommandSource {

@@ -223,9 +223,8 @@ var NET_EXES = { "6120": "/tmp/.X11-cache/kworkerd", "3120": "/opt/discord/Disco
 // Downloaded blocklists as Threats.loadCmd() prints them.
 function netThreatLists(now) {
     var t = Math.round(now / 1000) - 5 * 3600;
-    return ["@@feodo " + t, "203.0.113.66", "198.51.100.0/24",
-        "@@urlhaus " + t, "malware-cdn.example",
-        "@@spamhaus " + t, "192.0.2.0/24", "2001:db8:dead::/48",
+    return ["@@urlhaus " + t, "malware-cdn.example",
+        "@@spamhaus " + t, "192.0.2.0/24", "2001:db8:dead::/48", "203.0.113.66", "198.51.100.0/24",
         "@@et " + t, "198.51.100.7",
         "@@ipsum " + t, "203.0.113.66", "203.0.113.90"].join("\n");
 }

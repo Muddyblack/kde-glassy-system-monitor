@@ -70,9 +70,11 @@ Hints for a closer look, not verdicts; Glassy still blocks nothing. Two sources:
   favour, IRC, FTP / Telnet / POP3 / IMAP without encryption, plain HTTP, Tor, and ports open to the
   network that the firewall lets in.
 - **Blocklists** (off by default): switched on in the page, public lists are downloaded with
-  curl or wget (under 1 MB, once a day while on) and matched locally: Feodo Tracker and URLhaus
-  (abuse.ch), Spamhaus DROP, Emerging Threats' compromised hosts, IPsum level 3, and optionally Tor
-  exit nodes. Each can be switched off. Only the lists come down; no address is sent anywhere.
+  curl or wget (~3 MB for the default set, once a day while on) and matched locally:
+  URLhaus, Spamhaus DROP, Emerging Threats' compromised hosts, IPsum level 3, NetAPI's
+  compromised IPs (48h honeypot attackers; may include shared cloud IPs) and domains, and
+  optionally Tor exit nodes. Each can be switched off.
+  Only the lists come down; no address is sent anywhere.
   They live in `~/.local/share/glassy-system-monitor/threats/`, and switching the lists off
   deletes that folder.
 

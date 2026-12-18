@@ -185,7 +185,7 @@ Flickable {
                     Text {
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
-                        text: view.watch.listsOn ? "Addresses and sites are checked against these lists on this machine. They are downloaded once a day while this is on; nothing about your connections is sent anywhere." : "Off: only the checks on this machine run, and Glassy downloads nothing. On, it fetches public lists of botnet servers, malware sites and hijacked networks (under 1 MB, once a day) from abuse.ch, Spamhaus, Emerging Threats and IPsum, and checks against them locally. Turning it off deletes them."
+                        text: view.watch.listsOn ? "Addresses and sites are checked against these lists on this machine. They are downloaded once a day while this is on; nothing about your connections is sent anywhere." : "Off: only the checks on this machine run, and Glassy downloads nothing. On, it fetches public lists of malware & phishing sites, hijacked networks and honeypot attackers (~3 MB, once a day) from URLhaus, Spamhaus, Emerging Threats, IPsum and NetAPI, and checks against them locally. Turning it off deletes them."
                         color: view.theme.muted
                         font.family: view.theme.fontFamily
                         font.pixelSize: 11
@@ -206,6 +206,7 @@ Flickable {
                         required property var modelData
                         readonly property bool on: view.watch.ids.indexOf(modelData.id) !== -1
                         readonly property var entry: view.watch.index[modelData.id]
+                        readonly property string rowStatus: view.watch.status[modelData.id] || ""
                         Layout.fillWidth: true
                         spacing: 12
                         NetButton {
@@ -216,6 +217,13 @@ Flickable {
                             tooltip: listRow.on ? "Stop using this list" : "Use this list"
                             onClicked: view.watch.setList(listRow.modelData.id, !listRow.on)
                         }
+                        Rectangle {
+                            width: 8
+                            height: 8
+                            radius: 4
+                            color: listRow.rowStatus === "failed" ? view.theme.danger : (listRow.rowStatus === "ok" || listRow.entry) ? view.theme.ok : view.theme.dim
+                            opacity: (listRow.rowStatus !== "" || listRow.entry) ? 1.0 : 0.35
+                        }
                         Column {
                             Layout.fillWidth: true
                             Text {
@@ -225,8 +233,8 @@ Flickable {
                                 font.pixelSize: 12
                             }
                             Text {
-                                text: listRow.modelData.what + (listRow.entry ? " · " + listRow.entry.count.toLocaleString(Qt.locale(), "f", 0) + (listRow.entry.count === 1 ? " entry" : " entries") : listRow.on ? " · not downloaded yet" : "")
-                                color: view.theme.dim
+                                text: listRow.modelData.what + (listRow.entry ? " · " + listRow.entry.count.toLocaleString(Qt.locale(), "f", 0) + (listRow.entry.count === 1 ? " entry" : " entries") : listRow.on ? " · not downloaded yet" : "") + (listRow.rowStatus === "failed" ? " · unreachable" : listRow.rowStatus === "ok" && !listRow.entry ? " · reachable" : "")
+                                color: listRow.rowStatus === "failed" ? view.theme.danger : view.theme.dim
                                 font.family: view.theme.fontFamily
                                 font.pixelSize: 10
                             }
@@ -246,8 +254,15 @@ Flickable {
                     NetButton {
                         theme: view.theme
                         text: view.watch.downloading ? "Downloading…" : "Update now"
-                        enabled: !view.watch.downloading && !page.net.demo
+                        enabled: !view.watch.downloading && !view.watch.checking && !page.net.demo
                         onClicked: view.watch.download()
+                    }
+                    NetButton {
+                        theme: view.theme
+                        text: view.watch.checking ? "Checking…" : "Check all"
+                        tooltip: "Test whether each list URL is reachable"
+                        enabled: !view.watch.checking && !view.watch.downloading && !page.net.demo
+                        onClicked: view.watch.check()
                     }
                     Text {
                         Layout.fillWidth: true
