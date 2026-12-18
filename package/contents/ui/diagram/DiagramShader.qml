@@ -16,7 +16,7 @@ Item {
     readonly property real pad: sliding ? Math.ceil(3 * diagram.step + 16) : 0
     // Serial of the samples the texture holds; the layer slides relative to it.
     property int shownSerial: 0
-    readonly property real offset: sliding ? (shownSerial - diagram.sampleSerial - diagram.livePhase) * diagram.step : 0
+    readonly property real offset: sliding ? (shownSerial - diagram.renderSerial - diagram.livePhase) * diagram.step : 0
 
     // Filled in at paint time: one sample updates several series properties
     // one after another, and encoding on each would repeat the work.
@@ -45,8 +45,8 @@ Item {
 
     Canvas {
         id: data
-        readonly property var inputs: [gpu.diagram.normalized, gpu.diagram.maxValue, gpu.diagram.style]
-        property int pendingSerial: gpu.diagram.sampleSerial
+        readonly property var inputs: [gpu.diagram.renderSeries, gpu.diagram.maxValue, gpu.diagram.style]
+        property int pendingSerial: gpu.diagram.renderSerial
         property int paintedSerial: 0
         // One pixel buffer per texture size, refilled on every paint.
         property var image: null
@@ -55,12 +55,22 @@ Item {
         visible: false
         // Nearest sampling: every texel is a number, not a colour to blend.
         smooth: false
-        onInputsChanged: requestPaint()
+        readonly property bool drawable: gpu.visible && gpu.diagram.onScreen
+        property bool dirty: true
+        onInputsChanged: {
+            dirty = true;
+            if (drawable)
+                requestPaint();
+        }
+        onDrawableChanged: if (drawable && dirty)
+            requestPaint()
         onPaint: {
+            if (!drawable)
+                return;
             // Read now, not when the data changed: the sample clock ticks just
             // after its history does.
             paintedSerial = pendingSerial;
-            const next = Data.encode(gpu.diagram.normalized, gpu.diagram.maxValue, gpu.diagram.style, 2);
+            const next = Data.encode(gpu.diagram.renderSeries, gpu.diagram.maxValue, gpu.diagram.style, 2);
             // A new size resizes the canvas, which paints again.
             if (next.width !== width || next.height !== height) {
                 gpu.encoded = next;
@@ -82,6 +92,7 @@ Item {
             for (let i = 0; i < bytes.length; i++)
                 pixels[i] = bytes[i];
             ctx.drawImage(image, 0, 0);
+            dirty = false;
         }
         // Publish the serial together with the pixels, so the slide offset and
         // the texture it applies to change in the same frame.
@@ -139,7 +150,7 @@ Item {
             property size itemSize: Qt.size(width, height)
             property rect plot: Qt.rect(gpu.pad, gpu.topPad, viewport.width, gpu.usedHeight)
             property real mode: Data.MODES[gpu.diagram.style] ?? 0
-            property real seriesCount: Math.min(64, gpu.diagram.normalized.length)
+            property real seriesCount: Math.min(64, gpu.diagram.renderSeries.length)
             property real stride: gpu.encoded.stride
             property real sampleStep: gpu.diagram.step
             property real phase: gpu.sliding ? 0 : 1

@@ -27,7 +27,7 @@ TestCase {
         for (let i = 0; i < 100; i++) {
             const source = "printf ok # " + i;
             worker.connectSource(source);
-            const job = worker._jobs[source];
+            const job = worker._jobs.get(source);
             verify(job !== undefined);
             pendingJob = job;
             worker.connectSource(source);
@@ -36,7 +36,7 @@ TestCase {
                 stdout: "ok"
             });
             compare(worker.connectedSources.length, 0);
-            compare(Object.keys(worker._jobs).length, 0);
+            compare(worker._jobs.size, 0);
             wait(1); // Flush deferred QObject destruction.
             compare(pendingJob, null, "Completed DataSource maps must be destroyed");
         }
@@ -50,17 +50,17 @@ TestCase {
         const other = "printf second";
         worker.connectSource(source);
         worker.connectSource(other);
-        const stale = worker._jobs[source];
+        const stale = worker._jobs.get(source);
         worker.cancelSource(source);
         compare(worker.connectedSources, [other]);
         worker.connectSource(source);
-        const current = worker._jobs[source];
+        const current = worker._jobs.get(source);
         verify(current !== stale);
         stale.newData(source, {
             stdout: "old"
         });
         compare(results.count, 0);
-        compare(worker._jobs[source], current);
+        compare(worker._jobs.get(source), current);
         current.newData(source, {
             stdout: "fresh"
         });
@@ -68,6 +68,6 @@ TestCase {
         compare(results.signalArguments[0][1].stdout, "fresh");
         compare(worker.connectedSources, [other]);
         worker.cancelSource(other);
-        compare(Object.keys(worker._jobs).length, 0);
+        compare(worker._jobs.size, 0);
     }
 }

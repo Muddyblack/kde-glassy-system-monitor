@@ -25,6 +25,11 @@ Item {
     // The root PlasmoidItem. Passed in rather than leaning on the `root` id, so
     // this file has exactly one declared connection to the rest of the widget.
     required property var host
+    signal cpuSample(real total, var cores)
+    signal memorySample(real used, real total, real swapUsed, real swapTotal)
+    signal networkSample(real down, real up, real dt)
+    readonly property string ssid: netIdentityUsable ? String(netSsid.value ?? "") : ""
+    readonly property string ipAddress: netIdentityUsable ? String(netIp.value ?? "") : ""
 
     // ── sampling ──────────────────────────────────────────────────────────────
     // The daemon reads on a fixed 500 ms tick and pushes over D-Bus. We take one
@@ -65,12 +70,8 @@ Item {
     readonly property int rateLimit: daemonFramesPerSample > 1 ? sampleIntervalMs - Math.floor(daemonTickMs / 2) : 0
 
     // ── readiness ─────────────────────────────────────────────────────────────
-    // Sensors resolve asynchronously: the object exists at once but carries no
-    // status until the daemon answers a metadata request. Until one reports
-    // Ready we do not claim the backend works, which is what catches
-    // "libksysguard is installed but ksystemstats is not running" — there the
-    // import succeeds and nothing ever answers.
-    readonly property bool ready: cpuTotal.status === KSysGuard.Sensor.Ready
+    // Disabled sensors can stay unresolved. Check only the selected readings.
+    readonly property bool ready: wanted && (!host.showCpuSection || cpuTotal.status === KSysGuard.Sensor.Ready) && (!host.showMemorySection || (memUsed.status === KSysGuard.Sensor.Ready && memTotal.status === KSysGuard.Sensor.Ready)) && (!host.showNetworkSpeed || (netDown.status === KSysGuard.Sensor.Ready && netUp.status === KSysGuard.Sensor.Ready)) && (!host.showDiskSection || (diskRead.status === KSysGuard.Sensor.Ready && diskWrite.status === KSysGuard.Sensor.Ready))
 
     readonly property bool wanted: backend.host.showCpuSection || backend.host.showMemorySection || backend.host.showNetworkSpeed || backend.host.showDiskSection
 
@@ -134,14 +135,9 @@ Item {
     // Sensor ids are "<container>/<object>/<property>".
 
     // ── CPU ───────────────────────────────────────────────────────────────────
-    // Doubles as the availability probe behind `ready`, and is still gated on the
-    // section. Both work at once because libksysguard requests a sensor's
-    // metadata whether or not it is enabled, and only the *value* subscription
-    // follows `enabled`. So the status below proves the daemon is answering,
-    // while a widget showing some other section never makes it read /proc/stat.
     KSysGuard.Sensor {
         id: cpuTotal
-        sensorId: "cpu/all/usage"
+        sensorId: enabled ? "cpu/all/usage" : ""
         enabled: backend.host.showCpuSection
         onValueChanged: backend._noteFrame()
         updateRateLimit: backend.rateLimit
@@ -157,8 +153,8 @@ Item {
     // "cpu/cpuN/usage" is valid over.
     KSysGuard.Sensor {
         id: coreCount
-        sensorId: "cpu/all/coreCount"
-        enabled: backend.host.showCpuSection && !!backend.host.cfg.showCpuCores
+        sensorId: enabled ? "cpu/all/coreCount" : ""
+        enabled: backend.host.showCpuSection && backend.host.needsCores
     }
 
     // Per-core usage as one model rather than N Sensor objects: a single
@@ -168,13 +164,13 @@ Item {
     KSysGuard.SensorDataModel {
         id: coreModel
         updateRateLimit: backend.rateLimit
-        enabled: backend.host.showCpuSection && !!backend.host.cfg.showCpuCores
+        enabled: backend.host.showCpuSection && backend.host.needsCores
         // The section check is repeated here rather than left to `enabled` above,
         // because SensorDataModel subscribes the moment `sensors` is assigned and
         // does not consult `enabled` when it does so. An empty list is the only
         // thing that reliably means "subscribe to nothing".
         sensors: {
-            if (!backend.host.showCpuSection || !backend.host.cfg.showCpuCores)
+            if (!backend.host.showCpuSection || !backend.host.needsCores)
                 return [];
             const n = parseInt(coreCount.value);
             if (!(n > 0))
@@ -203,35 +199,35 @@ Item {
                 cores.push(isNaN(v) ? 0 : v);
             }
         }
-        backend.host.applyCpuSample(total, cores);
+        backend.cpuSample(total, cores);
     }
 
     // ── memory ────────────────────────────────────────────────────────────────
     // Reported in bytes, which is what applyMemSample takes.
     KSysGuard.Sensor {
         id: memUsed
-        sensorId: "memory/physical/used"
+        sensorId: enabled ? "memory/physical/used" : ""
         updateRateLimit: backend.rateLimit
         enabled: backend.host.showMemorySection
         onValueChanged: backend._noteFrame()
     }
     KSysGuard.Sensor {
         id: memTotal
-        sensorId: "memory/physical/total"
+        sensorId: enabled ? "memory/physical/total" : ""
         updateRateLimit: backend.rateLimit
         enabled: backend.host.showMemorySection
         onValueChanged: backend._noteFrame()
     }
     KSysGuard.Sensor {
         id: swapUsed
-        sensorId: "memory/swap/used"
+        sensorId: enabled ? "memory/swap/used" : ""
         updateRateLimit: backend.rateLimit
         enabled: backend.host.showMemorySection
         onValueChanged: backend._noteFrame()
     }
     KSysGuard.Sensor {
         id: swapTotal
-        sensorId: "memory/swap/total"
+        sensorId: enabled ? "memory/swap/total" : ""
         updateRateLimit: backend.rateLimit
         enabled: backend.host.showMemorySection
         onValueChanged: backend._noteFrame()
@@ -247,7 +243,7 @@ Item {
         if (isNaN(used) || isNaN(total))
             return;
         const sUsed = parseFloat(swapUsed.value), sTotal = parseFloat(swapTotal.value);
-        backend.host.applyMemSample(used, total, isNaN(sUsed) ? 0 : sUsed, isNaN(sTotal) ? 0 : sTotal);
+        backend.memorySample(used, total, isNaN(sUsed) ? 0 : sUsed, isNaN(sTotal) ? 0 : sTotal);
     }
 
     // ── network ───────────────────────────────────────────────────────────────
@@ -259,14 +255,14 @@ Item {
 
     KSysGuard.Sensor {
         id: netDown
-        sensorId: "network/" + backend.netObject + "/download"
+        sensorId: enabled ? "network/" + backend.netObject + "/download" : ""
         updateRateLimit: backend.rateLimit
         enabled: backend.host.showNetworkSpeed
         onValueChanged: backend._noteFrame()
     }
     KSysGuard.Sensor {
         id: netUp
-        sensorId: "network/" + backend.netObject + "/upload"
+        sensorId: enabled ? "network/" + backend.netObject + "/upload" : ""
         updateRateLimit: backend.rateLimit
         enabled: backend.host.showNetworkSpeed
         onValueChanged: backend._noteFrame()
@@ -274,21 +270,17 @@ Item {
     // Interface identity, which used to cost a shell pipeline through
     // iwgetid / iw / nmcli / ip. The daemon's aggregate object has no identity
     // of its own, so this only applies to a named device.
-    readonly property bool netIdentityUsable: backend.host.showNetworkSpeed && !!backend.host.cfg.netShowInfo && backend.netObject !== "all"
+    readonly property bool netIdentityUsable: backend.host.showNetworkSpeed && backend.host.needsNetInfo && backend.netObject !== "all"
 
     KSysGuard.Sensor {
         id: netSsid
-        sensorId: "network/" + backend.netObject + "/network"
+        sensorId: enabled ? "network/" + backend.netObject + "/network" : ""
         enabled: backend.netIdentityUsable
-        onValueChanged: if (backend.netIdentityUsable)
-            backend.host.netSsid = (value === undefined ? "" : value).toString()
     }
     KSysGuard.Sensor {
         id: netIp
-        sensorId: "network/" + backend.netObject + "/ipv4address"
+        sensorId: enabled ? "network/" + backend.netObject + "/ipv4address" : ""
         enabled: backend.netIdentityUsable
-        onValueChanged: if (backend.netIdentityUsable)
-            backend.host.netIpAddr = (value === undefined ? "" : value).toString()
     }
 
     property real _lastNetPushMs: 0
@@ -305,7 +297,7 @@ Item {
         const now = Date.now();
         const dt = backend._lastNetPushMs > 0 ? (now - backend._lastNetPushMs) / 1000 : 0;
         backend._lastNetPushMs = now;
-        backend.host.applyNetSample(dl, ul, dt);
+        backend.networkSample(dl, ul, dt);
     }
 
     // ── disk ──────────────────────────────────────────────────────────────────
@@ -313,14 +305,14 @@ Item {
 
     KSysGuard.Sensor {
         id: diskRead
-        sensorId: "disk/" + backend.diskObject + "/read"
+        sensorId: enabled ? "disk/" + backend.diskObject + "/read" : ""
         updateRateLimit: backend.rateLimit
         enabled: backend.host.showDiskSection
         onValueChanged: backend._noteFrame()
     }
     KSysGuard.Sensor {
         id: diskWrite
-        sensorId: "disk/" + backend.diskObject + "/write"
+        sensorId: enabled ? "disk/" + backend.diskObject + "/write" : ""
         updateRateLimit: backend.rateLimit
         enabled: backend.host.showDiskSection
         onValueChanged: backend._noteFrame()

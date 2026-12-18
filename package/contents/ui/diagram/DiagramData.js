@@ -135,3 +135,22 @@ function ticks(maxValue, fractions, format) {
         };
     });
 }
+
+// Histories are replaced on every sample, even for a flat line.
+function sameSeries(a, b) {
+    if (a.length !== b.length)
+        return false;
+    for (let i = 0; i < a.length; ++i) {
+        for (const key in a[i]) {
+            const x = a[i][key], y = b[i][key];
+            if (x === y)
+                continue;
+            if (!Array.isArray(x) || !Array.isArray(y) || x.length !== y.length)
+                return false;
+            for (let j = 0; j < x.length; ++j)
+                if (x[j] !== y[j])
+                    return false;
+        }
+    }
+    return true;
+}

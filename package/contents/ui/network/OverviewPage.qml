@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls.Basic as Controls
 import "../Format.js" as Format
-import "../Probes.js" as Probes
 
 // Totals, the live chart, and who uses the network most right now.
 Flickable {

@@ -4,6 +4,7 @@ import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.kirigami as Kirigami
 import "network" as Network
+import "Coverage.js" as Coverage
 import "Sections.js" as Sections
 
 // Plasma host: hands KConfig, the executable engine and the theme to the
@@ -13,6 +14,32 @@ PlasmoidItem {
 
     readonly property bool isInPanel: plasmoid.configuration.panelMode || [PlasmaCore.Types.TopEdge, PlasmaCore.Types.BottomEdge, PlasmaCore.Types.LeftEdge, PlasmaCore.Types.RightEdge].indexOf(Plasmoid.location) !== -1
     property bool fullShown: false
+    SharedGroup {
+        id: desktops
+        member: root
+        key: "desktop-windows"
+        enabled: !root.isInPanel
+    }
+    Loader {
+        id: taskLoader
+        active: desktops.leader === root
+        source: "DesktopWindows.qml"
+    }
+    readonly property var localWindows: taskLoader.item
+    readonly property var desktopWindows: desktops.leader ? desktops.leader.localWindows : null
+    readonly property bool covered: {
+        const windows = root.desktopWindows;
+        const win = root.Window.window;
+        if (!win || !windows || windows.showingDesktop || root.arranging || !windows.regions.length)
+            return false;
+        // Observe the desktop layout's parent offsets as well as the applet.
+        let x = win.x, y = win.y;
+        for (let item = root; item; item = item.parent) {
+            x += item.x;
+            y += item.y;
+        }
+        return Coverage.covered(Qt.rect(x, y, root.width, root.height), windows.regions);
+    }
     // The hover card lives in Plasma's tooltip window while it is open.
     readonly property bool hoverShown: !!hoverCard.Window.window && hoverCard.Window.window.visible
 
@@ -66,7 +93,7 @@ PlasmoidItem {
             PlasmaCommandSource {}
         }
         writeConfig: (key, value) => plasmoid.configuration[key] = value
-        onScreen: root.fullShown || root.hoverShown
+        onScreen: (root.fullShown && !root.covered) || (root.isInPanel && root.hoverShown)
         active: root.visible
         inPanel: root.isInPanel
         systemAccent: Kirigami.Theme.highlightColor

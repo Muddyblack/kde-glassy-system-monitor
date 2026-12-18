@@ -13,30 +13,30 @@ import org.kde.plasma.plasma5support as Plasma5Support
 Item {
     id: root
     property var connectedSources: []
-    property var _jobs: Object.create(null)
+    property var _jobs: new Map()
     signal newData(string source, var data)
 
     function connectSource(source) {
-        if (_jobs[source])
+        if (_jobs.get(source))
             return;
         const job = command.createObject(root) as Plasma5Support.DataSource;
-        _jobs[source] = job;
+        _jobs.set(source, job);
         connectedSources = connectedSources.concat([source]);
         job.connectSource(source);
     }
 
     function disconnectSource(source) {
-        const job = _jobs[source];
+        const job = _jobs.get(source);
         if (!job)
             return;
-        delete _jobs[source];
+        _jobs.delete(source);
         connectedSources = connectedSources.filter(value => value !== source);
         job.disconnectSource(source);
         job.destroy();
     }
 
     function cancelSource(source) {
-        const job = _jobs[source];
+        const job = _jobs.get(source);
         if (job && typeof job.cancelSource === "function")
             job.cancelSource(source);
         disconnectSource(source);
@@ -54,7 +54,7 @@ Item {
             engine: "executable"
             connectedSources: []
             onNewData: function (source, data) {
-                if (root._jobs[source] !== job)
+                if (root._jobs.get(source) !== job)
                     return;
                 // Release before notifying: a callback may start another job,
                 // including a new invocation of this same command.

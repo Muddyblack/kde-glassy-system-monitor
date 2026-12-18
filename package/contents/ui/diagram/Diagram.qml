@@ -51,6 +51,26 @@ Item {
             lineWidth: chart.lineWidth,
             fill: chart.style === "area" ? 0.62 : chart.style === "line" ? 0.35 : 0
         }))
+    // Publish the last change from a burst of related history updates.
+    // Advance with the sample clock, even when two samples look identical.
+    property var renderSeries: []
+    readonly property int renderSerial: sampleSerial
+    function syncSeries() {
+        if (!visible || !onScreen || meter)
+            return;
+        if (!(scrolling && smoothScroll) && Data.sameSeries(renderSeries, normalized))
+            return;
+        renderSeries = normalized;
+    }
+    onNormalizedChanged: Qt.callLater(syncSeries)
+    onVisibleChanged: if (visible)
+        syncSeries()
+    onOnScreenChanged: if (onScreen)
+        syncSeries()
+    onMeterChanged: if (!meter)
+        Qt.callLater(syncSeries)
+    Component.onCompleted: syncSeries()
+
     readonly property bool empty: normalized.every(s => Data.isGauge(style) || meter ? s.value === undefined && s.values.length === 0 : s.values.length < (style === "bars" ? 1 : 2))
     // The API is Unknown until the window is exposed; assume a GPU until then.
     readonly property bool shaderCapable: GraphicsInfo.api !== GraphicsInfo.Software

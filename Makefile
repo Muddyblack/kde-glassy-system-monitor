@@ -101,9 +101,9 @@ test: ## run the full test suite
 	@python3 tools/sync_version.py --check
 	@python3 tools/check_command_sources.py
 	@if command -v qmltestrunner >/dev/null 2>&1; then \
-	  QT_TOOL=qmltestrunner QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QML_XHR_ALLOW_FILE_READ=1 tools/qml.sh -input tests; \
+	  QT_TOOL=qmltestrunner QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QML_XHR_ALLOW_FILE_READ=1 tools/qml.sh -import tests/stubs -input tests; \
 	else \
-	  nix develop --command env QT_TOOL=qmltestrunner QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QML_XHR_ALLOW_FILE_READ=1 tools/qml.sh -input tests; \
+	  nix develop --command env QT_TOOL=qmltestrunner QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QML_XHR_ALLOW_FILE_READ=1 tools/qml.sh -import tests/stubs -input tests; \
 	fi
 
 pack: ## build .plasmoid archive

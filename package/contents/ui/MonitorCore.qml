@@ -1,7 +1,6 @@
 import QtQuick
 import "OsFetch.js" as OsFetch
 import "Sections.js" as Sections
-import "Format.js" as Format
 import "Probes.js" as Probes
 import "SensorConfig.js" as Sensors
 
@@ -98,13 +97,10 @@ Item {
     function sectionTitle(id) {
         return Sections.title(id, cfg);
     }
-    readonly property var percentTicks: Format.PERCENT_TICKS
 
     // ── colors (pre-resolved, no per-frame allocation) ────────────────────────
     readonly property color accentColor: core.systemAccent
-    readonly property color lineColor: cfg.useSystemAccent ? accentColor : Qt.color(cfg.customColor || "#39ff14")
     readonly property color pingColor: Qt.color(cfg.pingColor || "#39ff14")
-    readonly property color pingWarnColor: Qt.color(cfg.pingWarnColor || "#ffaa22")
     readonly property color pingCritColor: Qt.color(cfg.pingCritColor || "#ff4444")
     // Alert styling is suppressed entirely when threshold colouring is off, so
     // the ping section stays on the user's own colour no matter the latency.
@@ -129,11 +125,6 @@ Item {
     }
     readonly property real _pingPhaseStart: pingClock.phaseStart
     readonly property real _pingInterval: pingClock.interval
-    readonly property int _pingSampleSerial: pingClock.generation
-
-    function pingScrollPhase() {
-        return pingClock.phase();
-    }
 
     SampleClock {
         id: netClock
@@ -144,11 +135,6 @@ Item {
     }
     readonly property real _netPhaseStart: netClock.phaseStart
     readonly property real _netInterval: netClock.interval
-    readonly property int _netSampleSerial: netClock.generation
-
-    function netScrollPhase() {
-        return netClock.phase();
-    }
 
     SampleClock {
         id: cpuClock
@@ -159,11 +145,6 @@ Item {
     }
     readonly property real _cpuPhaseStart: cpuClock.phaseStart
     readonly property real _cpuInterval: cpuClock.interval
-    readonly property int _cpuSampleSerial: cpuClock.generation
-
-    function cpuScrollPhase() {
-        return cpuClock.phase();
-    }
 
     SampleClock {
         id: memClock
@@ -174,11 +155,6 @@ Item {
     }
     readonly property real _memPhaseStart: memClock.phaseStart
     readonly property real _memInterval: memClock.interval
-    readonly property int _memSampleSerial: memClock.generation
-
-    function memScrollPhase() {
-        return memClock.phase();
-    }
 
     SampleClock {
         id: diskClock
@@ -189,11 +165,6 @@ Item {
     }
     readonly property real _dskPhaseStart: diskClock.phaseStart
     readonly property real _dskInterval: diskClock.interval
-    readonly property int _dskSampleSerial: diskClock.generation
-
-    function diskScrollPhase() {
-        return diskClock.phase();
-    }
 
     SampleClock {
         id: custClock
@@ -204,11 +175,6 @@ Item {
     }
     readonly property real _custPhaseStart: custClock.phaseStart
     readonly property real _custInterval: custClock.interval
-    readonly property int _custSampleSerial: custClock.generation
-
-    function custScrollPhase() {
-        return custClock.phase();
-    }
 
     SampleClock {
         id: powerClock
@@ -236,11 +202,6 @@ Item {
     }
     readonly property real _gpuPhaseStart: gpuClock.phaseStart
     readonly property real _gpuInterval: gpuClock.interval
-    readonly property int _gpuSampleSerial: gpuClock.generation
-
-    function gpuScrollPhase() {
-        return gpuClock.phase();
-    }
 
     function _phaseTau(intervalMs) {
         return Math.min(0.5, 250 / Math.max(1, intervalMs));
@@ -259,26 +220,6 @@ Item {
         return start > 0 && (Date.now() - start) / intervalMs < 1 + 4 * core._phaseTau(intervalMs);
     }
 
-    // Latency band of a single sample: 0 = normal, 1 = warning, 2 = critical.
-    // The graph is split into runs of equal band so one spike only recolours
-    // itself instead of the whole line. With threshold colouring off every
-    // sample reports band 0 and the graph stays on the user's own colour.
-    function pingBandFor(ms) {
-        if (!cfg.pingThresholdColors)
-            return 0;
-        const threshold = cfg.latencyThreshold;
-        if (ms > threshold * 1.5)
-            return 2;
-        if (ms > threshold)
-            return 1;
-        return 0;
-    }
-    function pingBandColor(band) {
-        return band === 2 ? pingCritColor : band === 1 ? pingWarnColor : pingColor;
-    }
-    function pingColorFor(ms) {
-        return pingBandColor(pingBandFor(ms));
-    }
     // Sample clocks, one per metric: views take sampleSerial and the drawn
     // scroll phase from these.
     property alias pingClock: pingClock
@@ -295,12 +236,6 @@ Item {
     function drawPhase(clock) {
         scrollTick;
         return scrollDrawPhase(clock.phase(), clock.interval);
-    }
-
-    // Colour for the live readout / single-value charts, which react to the
-    // alert state (latency *or* packet loss) rather than a raw sample.
-    function pingAlertColor() {
-        return pingAlertActive ? pingCritColor : pingColor;
     }
 
     property int scrollTick: 0
@@ -362,24 +297,28 @@ Item {
     // combined /proc poll further down. The backend lives behind a Loader
     // because its libksysguard import is fatal to a whole QML file when the
     // module is not installed — the Loader turns that into a status we can read.
+    SharedGroup {
+        id: subscriptions
+        member: core
+        enabled: core.live && !core.remoteHost && (core.showCpuSection || core.showMemorySection || core.showNetworkSpeed || core.showDiskSection)
+        key: "sensors:" + JSON.stringify([core.updateIntervalMs, core.showCpuSection, core.showMemorySection, core.showNetworkSpeed ? core.resolvedIface : null, core.showDiskSection ? core.resolvedDisk : null])
+    }
+    readonly property bool needsCores: subscriptions.members.some(peer => !!peer.cfg.showCpuCores)
+    readonly property bool needsNetInfo: subscriptions.members.some(peer => !!peer.cfg.netShowInfo)
+    readonly property var localSensors: sensorLoader.item
+    readonly property var sensorBackend: subscriptions.leader ? subscriptions.leader.localSensors : null
+    readonly property bool sensorsActive: !!sensorBackend && sensorBackend.ready
+
     Loader {
         id: sensorLoader
-        active: core.live && core.remoteHost === ""
-        // setSource rather than a source binding: the backend declares `host` as
-        // a required property, which has to be supplied at creation time.
-        Component.onCompleted: setSource("SensorBackend.qml", {
-            host: core
-        })
+        active: subscriptions.leader === core
+        onActiveChanged: if (active)
+            setSource("SensorBackend.qml", {
+                host: core
+            })
         onStatusChanged: if (status === Loader.Error)
             console.log("glassy: libksysguard sensors unavailable, falling back to /proc polling")
     }
-    // Both conditions matter: the module can be present while the daemon is not
-    // running, in which case the sensors never leave Loading and we must keep
-    // reading /proc ourselves.
-    readonly property bool sensorsActive: sensorLoader.status === Loader.Ready && sensorLoader.item !== null && sensorLoader.item.ready
-    // The backend object, for sections that take samples from it by signal.
-    // Null whenever the fallback path is in charge.
-    readonly property var sensorBackend: sensorLoader.status === Loader.Ready ? sensorLoader.item : null
 
     // Say so once when the daemon takes over, so the choice is visible in the
     // journal rather than something to infer from a process listing. The failure
@@ -419,38 +358,46 @@ Item {
         return false;
     }
 
-    // Start the ticker whenever new data lands on any channel. The ticker
-    // then stops itself once all phases have expired.
+    property bool scrollPending: false
+    readonly property bool drivesScroll: scrollGroup.leader === core
+
     function _ensureScrollTicker() {
-        if (cfg.smoothScroll && core._chartScrolls && core.onScreen && !scrollTicker.running)
-            scrollTicker.start();
+        if (cfg.smoothScroll && core._chartScrolls && core.onScreen)
+            core.scrollPending = true;
     }
 
-    // Closing the popup (or switching to a non-scrolling chart type) must stop
-    // the ticker right away rather than waiting for the current phase to expire.
     onOnScreenChanged: {
         if (onScreen) {
             repaintCharts();
             _ensureScrollTicker();
         } else {
-            scrollTicker.stop();
+            scrollPending = false;
         }
     }
-    on_ChartScrollsChanged: {
-        if (_chartScrolls)
-            _ensureScrollTicker();
-        else
-            scrollTicker.stop();
+    on_ChartScrollsChanged: _ensureScrollTicker()
+
+    SharedGroup {
+        id: scrollGroup
+        member: core
+        scope: core.Window.window
+        key: "scroll:" + scrollTicker.targetFps
+        enabled: core.scrollPending && core.onScreen && core._chartScrolls && !!core.cfg.smoothScroll
+    }
+
+    function advanceScroll() {
+        core._renderStalled = core._lastPaintRequestMs > core._lastPaintMs && Date.now() - core._lastPaintRequestMs > core._stallAfterMs;
+        core.scrollTick = (core.scrollTick + 1) & 0x7fffffff;
+        if (!core._anyAnimatingNow())
+            core.scrollPending = false;
     }
 
     ScrollTicker {
         id: scrollTicker
+        running: core.drivesScroll
         targetFps: core._renderStalled ? 1000 / core._stalledProbeMs : Math.max(15, cfg.targetFps || 60)
         onTick: {
-            core._renderStalled = core._lastPaintRequestMs > core._lastPaintMs && Date.now() - core._lastPaintRequestMs > core._stallAfterMs;
-            core.scrollTick = (core.scrollTick + 1) & 0x7fffffff;
-            if (!core._anyAnimatingNow())
-                scrollTicker.stop();
+            for (const peer of scrollGroup.members)
+                peer.advanceScroll();
         }
     }
 
@@ -695,6 +642,15 @@ Item {
         target: core.sensorBackend
         ignoreUnknownSignals: true
         enabled: core.sensorsActive
+        function onCpuSample(total, cores) {
+            core.applyCpuSample(total, core.cfg.showCpuCores ? cores : []);
+        }
+        function onMemorySample(used, total, swapUsed, swapTotal) {
+            core.applyMemSample(used, total, swapUsed, swapTotal);
+        }
+        function onNetworkSample(down, up, dt) {
+            core.applyNetSample(down, up, dt);
+        }
         function onDiskSample(readBytesPerSec, writeBytesPerSec) {
             core.activeDisk = core.resolvedDisk;
             core.applyDiskSample(readBytesPerSec, writeBytesPerSec);
@@ -787,8 +743,11 @@ Item {
     // ── Network identity (SSID / IP) ──────────────────────────────────────────
     // Optional, off by default. Polled infrequently (changes rarely). SSID is the
     // Wi-Fi name when on wireless ("" on wired); ip is the iface's primary IPv4.
-    property string netSsid: ""
-    property string netIpAddr: ""
+    readonly property bool hasNetworkIdentity: sensorsActive && !!cfg.netShowInfo && !!sensorBackend.ipAddress
+    readonly property string netSsid: hasNetworkIdentity ? sensorBackend.ssid : fallbackSsid
+    readonly property string netIpAddr: hasNetworkIdentity ? sensorBackend.ipAddress : fallbackIp
+    property string fallbackSsid: ""
+    property string fallbackIp: ""
     property bool isReadingNetInfo: false
 
     CommandSource {
@@ -803,7 +762,7 @@ Item {
     }
     Timer {
         interval: core._pollBase * 8
-        running: core.showNetworkSpeed && core.live && !!cfg.netShowInfo
+        running: core.showNetworkSpeed && core.live && !!cfg.netShowInfo && !core.hasNetworkIdentity
         repeat: true
         triggeredOnStart: true
         onTriggered: {
@@ -820,9 +779,9 @@ Item {
     }
     function parseNetInfo(text) {
         const lines = text.split("\n");
-        core.netSsid = (lines[0] || "").trim();
+        core.fallbackSsid = (lines[0] || "").trim();
         const ip = (lines[1] || "").trim();
-        core.netIpAddr = ip.split("/")[0];   // strip CIDR suffix
+        core.fallbackIp = ip.split("/")[0];   // strip CIDR suffix
     }
 
     // ── Network interfaces ────────────────────────────────────────────────────
@@ -1076,7 +1035,7 @@ Item {
     // draw. Kept in one place because both data paths (the ksystemstats sensors
     // and the /proc fallback) append through it.
     function appendHistory(history, value) {
-        const maxH = Math.max(10, cfg.historySize);
+        const maxH = Math.max(10, cfg.historySize || 60);
         const next = history.slice();
         next.push(value);
         if (next.length > maxH + 1)
@@ -1101,7 +1060,7 @@ Item {
             corePercents = corePcts;
         cpuHistory = appendHistory(cpuHistory, cpuPercent);
         const n = corePercents.length;
-        let ch = coreHistories.length === n ? coreHistories.map(h => h.slice()) : corePercents.map(() => []);
+        const ch = coreHistories.length === n ? coreHistories.slice() : corePercents.map(() => []);
         for (let i = 0; i < n; i++)
             ch[i] = appendHistory(ch[i], corePercents[i]);
         coreHistories = ch;
@@ -1417,7 +1376,6 @@ Item {
     }
 
     Timer {
-        id: gpuDetectTimer
         interval: 200
         repeat: false
         running: core.showGpuSection && core.live

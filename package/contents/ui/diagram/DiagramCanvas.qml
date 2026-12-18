@@ -8,7 +8,7 @@ CanvasChart {
 
     required property Item diagram
 
-    sampleSerial: diagram.sampleSerial
+    sampleSerial: diagram.renderSerial
     scrolling: diagram.scrolling
     smoothScroll: diagram.smoothScroll
     plotLeft: diagram.plotLeft
@@ -20,7 +20,7 @@ CanvasChart {
     onPaintRequested: diagram.paintRequested()
     onPainted: diagram.painted()
 
-    readonly property var paintInputs: [diagram.normalized, diagram.maxValue, diagram.style, diagram.smoothLines, diagram.ticks, diagram.markers, diagram.textColor, diagram.strongGrid, diagram.glow, diagram.bands, diagram.gapColor]
+    readonly property var paintInputs: [diagram.renderSeries, diagram.maxValue, diagram.style, diagram.smoothLines, diagram.ticks, diagram.markers, diagram.textColor, diagram.strongGrid, diagram.glow, diagram.bands, diagram.gapColor]
     onPaintInputsChanged: requestPaint()
 
     Connections {
@@ -60,7 +60,7 @@ CanvasChart {
 
     paint: function (ctx, glowPass) {
         const d = canvas.diagram;
-        const series = d.normalized;
+        const series = d.renderSeries;
         const h = canvas.height;
         if (d.empty)
             return;

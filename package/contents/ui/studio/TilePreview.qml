@@ -28,7 +28,7 @@ Item {
         lineWidth: 1.6
         glow: 0.5
         textColor: preview.ink
-        onScreen: false
+        onScreen: preview.visible
         maxValue: 100
         series: [
             {

@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
 import "Theme.js" as Theme
-import "Schema.js" as Schema
 import "../OsFetch.js" as OsFetch
 
 // Lists available built-in and fetch-tool fields, allowing the user to
