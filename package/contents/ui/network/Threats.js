@@ -17,16 +17,18 @@ var LEVEL_LABELS = { high: "High", medium: "Medium", low: "Low", info: "Info" };
 // Free lists that need no account. `kind` ip: addresses and CIDR ranges
 // (IPv4 and IPv6); domain: host names. `on`: part of the default set.
 var LISTS = [
-    { id: "feodo", name: "Feodo Tracker", by: "abuse.ch", kind: "ip", level: "high", on: true,
-      what: "Botnet command server", urls: ["https://feodotracker.abuse.ch/downloads/ipblocklist.txt"] },
-    { id: "urlhaus", name: "URLhaus", by: "abuse.ch", kind: "domain", level: "high", on: true,
-      what: "Site that spreads malware", urls: ["https://urlhaus.abuse.ch/downloads/hostfile/"] },
+    { id: "urlhaus", name: "URLhaus", by: "malware-filter", kind: "domain", level: "high", on: true,
+      what: "Site that spreads malware", urls: ["https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-hosts.txt"] },
     { id: "spamhaus", name: "Spamhaus DROP", by: "Spamhaus", kind: "ip", level: "high", on: true,
       what: "Network run by criminals or hijacked", urls: ["https://www.spamhaus.org/drop/drop_v4.json", "https://www.spamhaus.org/drop/drop_v6.json"] },
     { id: "et", name: "Compromised hosts", by: "Emerging Threats", kind: "ip", level: "medium", on: true,
       what: "Known compromised host", urls: ["https://rules.emergingthreats.net/blockrules/compromised-ips.txt"] },
     { id: "ipsum", name: "IPsum (level 3)", by: "stamparm", kind: "ip", level: "medium", on: true,
       what: "On 3 or more blocklists", urls: ["https://raw.githubusercontent.com/stamparm/ipsum/master/levels/3.txt"] },
+    { id: "netapiip", name: "Compromised IPs", by: "NetAPI", kind: "ip", level: "medium", on: true,
+      what: "Honeypot scanner (48h; may include shared cloud IPs)", urls: ["https://netapi.com/api2/netapi-compromised-ips.txt"] },
+    { id: "netapidomains", name: "Compromised domains", by: "NetAPI", kind: "domain", level: "high", on: false,
+      what: "Malware & phishing site (~8 MB download)", urls: ["https://netapi.com/api2/netapi-compromised-domains-hosts.txt"] },
     { id: "tor", name: "Tor exit nodes", by: "Tor Project", kind: "ip", level: "info", on: false,
       what: "Tor exit node", urls: ["https://check.torproject.org/torbulkexitlist"] }
 ];
@@ -71,6 +73,21 @@ function downloadCmd(storeDir, ids) {
             + "rm -f \"$D/." + id + ".raw\"; "
             + "if [ $ok = 1 ] && [ -s \"$D/." + id + "\" ]; then sort -u \"$D/." + id + "\" > \"$D/" + id + ".txt\"; echo \"" + id + " ok $(wc -l < \"$D/" + id + ".txt\")\"; "
             + "else echo \"" + id + " failed\"; fi; rm -f \"$D/." + id + "\"; ";
+    });
+    return sh;
+}
+
+// Checks whether each list's URLs are reachable without downloading the body.
+// Prints "<id> ok" or "<id> failed" per list (parsed by parseDownload).
+function checkCmd(ids) {
+    var sh = "probe() { if command -v curl >/dev/null 2>&1; then curl -fsSIL --max-time 10 -A glassy-system-monitor \"$1\" >/dev/null 2>&1; "
+        + "elif command -v wget >/dev/null 2>&1; then wget -q --spider -T 10 \"$1\" >/dev/null 2>&1; else return 9; fi; }; ";
+    (ids || []).forEach(function (id) {
+        var l = list(id);
+        if (!l)
+            return;
+        sh += "ok=1; " + l.urls.map(function (u) { return "probe '" + u + "' || ok=0; "; }).join("")
+            + "if [ $ok = 1 ]; then echo \"" + id + " ok\"; else echo \"" + id + " failed\"; fi; ";
     });
     return sh;
 }

@@ -1696,10 +1696,10 @@ TestCase {
         compare(Threats.expand6("1.2.3.4"), "");
         compare(Threats.expand6("1::2::3"), "");
         const index = Threats.buildIndex(Threats.parseLoad(DemoData.netThreatLists(Date.now())));
-        compare(index.feodo.count, 2);
-        compare(Threats.lookup(index, "203.0.113.66", []).sort(), ["feodo", "ipsum"]);
-        compare(Threats.lookup(index, "198.51.100.200", []), ["feodo"], "inside a /24");
-        compare(Threats.lookup(index, "::ffff:198.51.100.7", []).sort(), ["et", "feodo"], "IPv4-mapped");
+        compare(index.spamhaus.count, 4);
+        compare(Threats.lookup(index, "203.0.113.66", []).sort(), ["ipsum", "spamhaus"]);
+        compare(Threats.lookup(index, "198.51.100.200", []), ["spamhaus"], "inside a /24");
+        compare(Threats.lookup(index, "::ffff:198.51.100.7", []).sort(), ["et", "spamhaus"], "IPv4-mapped");
         compare(Threats.lookup(index, "2001:db8:dead:1::5", []), ["spamhaus"], "inside an IPv6 /48");
         compare(Threats.lookup(index, "2001:db8:beef::5", []), []);
         compare(Threats.lookup(index, "8.8.8.8", ["cdn.malware-cdn.example."]), ["urlhaus"], "a subdomain of a listed site");
@@ -1718,14 +1718,18 @@ TestCase {
     }
     function test_threatShell() {
         compare(Threats.enabledIds({}).indexOf("tor"), -1, "Tor exits are not in the default set");
+        compare(Threats.enabledIds({}).indexOf("netapidomains"), -1, "8 MB NetAPI domains list is opt-in");
+        verify(Threats.enabledIds({}).indexOf("netapiip") !== -1, "NetAPI IPs are in the default set");
         verify(Threats.enabledIds({
             tor: true,
-            feodo: false
+            spamhaus: false
         }).indexOf("tor") !== -1);
-        verify(Threats.downloadCmd("$HOME/x", ["feodo", "nope"]).indexOf("nope") === -1);
-        verify(Threats.loadCmd("$HOME/x", ["feodo", "a;rm"]).indexOf("rm") === -1, "only plain ids reach the shell");
-        compare(Threats.parseDownload("feodo ok 5\nurlhaus failed\nbogus ok 1"), {
-            ok: ["feodo"],
+        verify(Threats.downloadCmd("$HOME/x", ["spamhaus", "nope"]).indexOf("nope") === -1);
+        verify(Threats.checkCmd(["spamhaus", "nope"]).indexOf("nope") === -1);
+        verify(Threats.checkCmd(["spamhaus"]).indexOf("spamhaus ok") !== -1);
+        verify(Threats.loadCmd("$HOME/x", ["spamhaus", "a;rm"]).indexOf("rm") === -1, "only plain ids reach the shell");
+        compare(Threats.parseDownload("spamhaus ok 5\nurlhaus failed\ntor ok\nbogus ok 1"), {
+            ok: ["spamhaus", "tor"],
             failed: ["urlhaus"]
         });
         compare(Threats.exeCmd([12, "x", -3, 4.5]), "for p in 12; do printf '%s\\t%s\\n' \"$p\" \"$(readlink /proc/$p/exe 2>/dev/null)\"; done");
@@ -1762,8 +1766,8 @@ TestCase {
         }));
         compare(f[0].level, "high", "the most serious first");
         const listed = f.find(x => x.kind === "listed");
-        compare(listed.lists.sort(), ["feodo", "ipsum"]);
-        compare(listed.title, "Botnet command server");
+        compare(listed.lists.sort(), ["ipsum", "spamhaus"]);
+        compare(listed.title, "Network run by criminals or hijacked");
         verify(f.some(x => x.kind === "exe" && x.level === "high" && x.pid === 6120), "runs from /tmp");
         verify(f.some(x => x.kind === "exe" && x.level === "low" && x.pid === 3120), "runs from a deleted file");
         verify(f.some(x => x.kind === "mining"), "a mining port");
