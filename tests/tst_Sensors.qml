@@ -114,12 +114,14 @@ Item {
             compare(Sensors.needs("{}", ["sensors"]), {
                 hardware: true,
                 power: false,
-                nvidia: false
+                nvidia: false,
+                nvidiaTemp: false
             });
             compare(Sensors.needs("{}", ["gpu"]), {
                 hardware: false,
                 power: true,
-                nvidia: true
+                nvidia: true,
+                nvidiaTemp: false
             });
             core.cfg = {
                 sections: "gpu",
@@ -139,6 +141,28 @@ Item {
             verify(!core.readHardwareSensors, "hidden destination does not poll");
             core.discoverSensors = true;
             verify(core.readHardwareSensors && core.readPowerSensors);
+        }
+        function test_nvidiaTemperatureIsOptIn() {
+            const reply = Probes.splitSensors('{"coretemp-isa-0000":{"Package id 0":{"temp1_input":50}}}\nnvidia 0, 44, NVIDIA GeForce RTX 3080\nnvidia 1, [N/A], Broken\n');
+            core.applyHwSensorUpdate(core.parseHwSensorsJson(reply.json).concat(reply.nvidia));
+            const list = core.sensorCatalog;
+            compare(list.map(s => s.id), ["hw:coretemp-isa-0000:Package id 0:temp1_input", "hw:nvidia0:temp"]);
+            compare(list[1].device, "NVIDIA GeForce RTX 3080");
+            compare(list[1].kind, "gpu");
+            compare(Sensors.rows(list, {}, "sensors").length, 1, "not shown by default");
+            const chosen = '{"gpu":["hw:nvidia0:temp"]}';
+            compare(Sensors.reading(Sensors.rows(list, {
+                sensorSelection: chosen
+            }, "gpu")[0]), "44.0°C");
+            const needs = Sensors.needs(chosen, ["gpu"]);
+            verify(needs.hardware && needs.nvidiaTemp && !needs.power);
+            verify(!Sensors.needs(chosen, ["cpu"]).nvidiaTemp, "a hidden section does not poll");
+            compare(Probes.sensorsCmd({
+                nvidia: false
+            }).indexOf("nvidia-smi"), -1);
+            // No lm-sensors: the card is still read.
+            const alone = Probes.splitSensors("\nnvidia 0, 44, NVIDIA GeForce RTX 3080\n");
+            compare(core.parseHwSensorsJson(alone.json).concat(alone.nvidia).length, 1);
         }
         function test_cpuPowerExcludesPlatformAndGpuAndDuplicates() {
             const prev = Probes.parsePower("rapl intel-rapl:0 0 90000000 package-0\nrapl intel-rapl:1 0 90000000 package-1\nrapl intel-rapl:2 0 90000000 psys");

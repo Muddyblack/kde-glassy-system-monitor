@@ -9,6 +9,8 @@
 var SECTIONS = ["sensors", "cpu", "gpu", "power"];
 var CPU_CHIP = /^(coretemp|k10temp|zenpower|k8temp)/;
 var GPU_CHIP = /^(amdgpu|nouveau|radeon|i915|xe|nvidia)/;
+// Opt-in: reading it takes nvidia-smi, see Probes.sensorsCmd.
+var NVIDIA_TEMP = /^hw:nvidia\d+:/;
 var UNITS = { temp: "°C", cores: "°C", fan: "RPM", power: "W", in: "V", curr: "A", humidity: "%" };
 var DIGITS = { "°C": 1, RPM: 0, W: 1, V: 2, A: 2, "%": 0 };
 var POWER_DEVICE = "Power draw";
@@ -122,7 +124,7 @@ function firstTemp(list, kind) {
 function defaultIds(list, section) {
     var ids = list.filter(function (s) {
         switch (section) {
-        case "sensors": return s.source === "hardware" && !s.core && (s.type === "temp" || s.type === "cores" || s.type === "fan");
+        case "sensors": return s.source === "hardware" && !s.core && !NVIDIA_TEMP.test(s.id) && (s.type === "temp" || s.type === "cores" || s.type === "fan");
         case "power": return s.source === "power";
         case "cpu": return false;
         case "gpu": return s.source === "power" && s.kind === "gpu";
@@ -138,10 +140,10 @@ function ids(list, text, section) {
 }
 
 // Which probes the shown sections need: sensors -j (hardware), the power
-// script (power) and nvidia-smi within it. Decided without the catalog,
+// script (power) and nvidia-smi within either (nvidiaTemp, nvidia). Decided without the catalog,
 // which is only filled once the probes run.
 function needs(text, sections) {
-    var out = { hardware: false, power: false, nvidia: false };
+    var out = { hardware: false, power: false, nvidia: false, nvidiaTemp: false };
     sections.forEach(function (section) {
         if (SECTIONS.indexOf(section) === -1)
             return;
@@ -156,6 +158,7 @@ function needs(text, sections) {
             out.hardware = out.hardware || id.indexOf("hw:") === 0;
             out.power = out.power || id.indexOf("power:") === 0 || id === "cpu:power";
             out.nvidia = out.nvidia || id.indexOf("power:nvidia") === 0;
+            out.nvidiaTemp = out.nvidiaTemp || NVIDIA_TEMP.test(id);
         });
     });
     return out;

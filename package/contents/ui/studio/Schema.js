@@ -422,7 +422,7 @@ var SECTIONS = [
 // Sensor readings per section (studio/SensorPicker.qml).
 [["sensors", "Readings", "What the Sensors section lists, grouped by device."],
     ["cpu", "Sensor readings", "Shown under the CPU chart, e.g. package temperature or measured CPU power. None by default."],
-    ["gpu", "Sensor readings", "Shown under the GPU chart. GPU power is on by default."],
+    ["gpu", "Sensor readings", "Shown under the GPU chart. GPU power is on by default; the NVIDIA temperature can be added here."],
     ["power", "Where the power goes", "The rows under the Power chart; every measured source by default.", function (s) { return s.powerShowSources !== false; }]].forEach(function (t) {
     SECTIONS.push(tab(t[0], t[1], [{ id: t[0] + "Sensors", type: "sensors", full: true, label: "Choose readings", desc: t[2] + " A new name shows in every section.", sensorSection: t[0] }], t[3]));
 });
