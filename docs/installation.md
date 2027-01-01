@@ -13,7 +13,7 @@ Optional; the widget works without them:
 | Tool | Enables |
 |---|---|
 | `ksystemstats` + `libksysguard` | CPU / memory / network / disk with no polling of our own. Ships with Plasma; without it the widget reads `/proc` itself |
-| `nvidia-smi` | NVIDIA GPU utilization, encode / decode, VRAM |
+| `nvidia-smi` | NVIDIA GPU utilization, encode / decode, VRAM, temperature |
 | `sensors` (lm-sensors) | Temperature sensors |
 | `iwgetid` / `iw` / `nmcli` | SSID on the `/proc` fallback path |
 | `mmdblookup` + a GeoIP database | Countries and owners in the network window ([details](network.md#countries-and-owners-geoip)) |

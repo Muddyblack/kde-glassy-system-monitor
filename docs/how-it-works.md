@@ -26,7 +26,8 @@ the charts draw.
   between polls to derive utilization. Each metric appears only when the backend reports it.
   That `fdinfo` scan reads every process's open file descriptors, so it only runs when the
   per-engine breakdown is switched on, or when it is the card's only source of utilization.
-- **Sensors** parse `sensors -j`.
+- **Sensors** parse `sensors -j`. The NVIDIA temperature comes from `nvidia-smi`, and only
+  when that reading is chosen, since polling keeps a laptop's second GPU awake.
 
 ## Chart rendering
 

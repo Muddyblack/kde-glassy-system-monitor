@@ -453,6 +453,33 @@ function parseContainerList(text) {
     return out;
 }
 
+// ── Hardware sensors ─────────────────────────────────────────────────────────
+// lm-sensors, plus the NVIDIA temperature: the proprietary driver has no hwmon
+// node. Only on request, as nvidia-smi keeps a laptop's second GPU awake.
+function sensorsCmd(opts) {
+    return "sensors -j 2>/dev/null"
+        + (opts && opts.nvidia ? "; echo; timeout -k 2s 5s nvidia-smi --query-gpu=index,temperature.gpu,name --format=csv,noheader,nounits 2>/dev/null | sed \"s/^/nvidia /\"" : "");
+}
+
+// sensorsCmd's reply as { json, nvidia }: the lm-sensors JSON, and a sensor
+// group per NVIDIA card in the shape of MonitorCore.parseHwSensorsJson.
+function splitSensors(text) {
+    var json = [], nvidia = [];
+    String(text || "").split("\n").forEach(function (line) {
+        if (line.indexOf("nvidia ") !== 0) {
+            json.push(line);
+            return;
+        }
+        var m = /^nvidia (\d+), *(\d+(?:\.\d+)?), *(.*)$/.exec(line.trim());
+        if (!m)
+            return;
+        var index = Number(m[1]), value = Number(m[2]);
+        nvidia.push({ chip: "nvidia" + index, chipDisplay: (m[3] || "GPU (NVIDIA)") + (index ? " #" + (index + 1) : ""), maxTemp: value, maxTempCrit: 0,
+            sensors: [{ key: "temp", label: "GPU temperature", value: value, crit: 0, type: "temp" }] });
+    });
+    return { json: json.join("\n"), nvidia: nvidia };
+}
+
 // ── Power ────────────────────────────────────────────────────────────────────
 // The system battery (not a mouse's), the charger, energy counters (RAPL)
 // and power sensors (hwmon, e.g. amdgpu), pressure stall info, and the

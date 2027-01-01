@@ -1667,9 +1667,10 @@ Item {
         onNewData: function (sourceName, data) {
             core.isReadingHwSensors = false;
             hwSensorsSource.disconnectSource(sourceName);
-            const text = data["stdout"] || "";
+            const reply = Probes.splitSensors(data["stdout"]);
+            const text = reply.json;
             if (core.readHardwareSensors)
-                core.applyHwSensorUpdate(core.parseHwSensorsJson(text));
+                core.applyHwSensorUpdate(core.parseHwSensorsJson(text).concat(reply.nvidia));
             if (core.showFans) {
                 const peaks = Object.assign({}, core.fanPeaks);
                 core.fans = Probes.parseFans(text, peaks);
@@ -1687,7 +1688,9 @@ Item {
         onTriggered: {
             if (!core.isReadingHwSensors) {
                 core.isReadingHwSensors = true;
-                hwSensorsSource.connectSource(OsFetch.timeoutCommand(OsFetch.shellCmd("sensors -j 2>/dev/null")));
+                hwSensorsSource.connectSource(OsFetch.timeoutCommand(OsFetch.shellCmd(Probes.sensorsCmd({
+                    nvidia: core.discoverSensors || core.sensorNeeds.nvidiaTemp
+                }))));
             }
         }
     }
